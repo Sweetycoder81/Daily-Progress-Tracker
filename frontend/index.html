@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Master Habit Tracker 2026</title>
+    <style>
+        :root { --green: #2ecc71; --red: #e74c3c; --gray: #ecf0f1; --dark: #2c3e50; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; margin: 0; padding: 20px; }
+        .container { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;}
+        .controls { display: flex; gap: 10px; background: #f8f9fa; padding: 15px; border-radius: 10px; align-items: center; }
+        input, select { padding: 8px; border: 1px solid #ddd; border-radius: 5px; }
+        button { padding: 8px 20px; background: var(--dark); color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .table-container { overflow-x: auto; margin-top: 20px; }
+        table { border-collapse: collapse; width: 100%; border: 1px solid #eee; }
+        th, td { border: 1px solid #eee; padding: 8px; text-align: center; min-width: 35px; }
+        th { background: #f8f9fa; font-size: 12px; }
+        .habit-col { text-align: left; min-width: 200px; font-weight: bold; position: sticky; left: 0; background: white; z-index: 10; }
+        .cell { cursor: pointer; transition: 0.2s; font-weight: bold; user-select: none; }
+        .status-none { color: #ccc; }
+        .status-done { background: var(--green); color: white; }
+        .status-fail { background: var(--red); color: white; }
+        .target-label { display: block; font-size: 10px; color: #3498db; }
+        .analytics { margin-top: 20px; padding-top: 20px; border-top: 2px solid #eee; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>Master Tracker 🚀</h1>
+        <select id="monthSelect" onchange="initTracker()">
+            <option value="0">January</option><option value="1">February</option>
+            <option value="2">March</option><option value="3">April</option>
+            <option value="4">May</option><option value="5">June</option>
+            <option value="6">July</option><option value="7">August</option>
+            <option value="8">September</option><option value="9">October</option>
+            <option value="10">November</option><option value="11">December</option>
+        </select>
+    </div>
+
+    <div class="controls">
+        <input type="text" id="habitName" placeholder="Habit Name (e.g. Gym)">
+        <input type="text" id="targetTime" placeholder="Target (e.g. 1hr) - Optional">
+        <button onclick="addHabit()">Add Habit</button>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead><tr id="headRow"></tr></thead>
+            <tbody id="habitBody"></tbody>
+        </table>
+    </div>
+
+    <div class="analytics">
+        <h3>Monthly Progress: <span id="overallProgress">0%</span></h3>
+    </div>
+</div>
+
+<script>
+    const API = "http://localhost:5000/api/habits";
+    let habits = [];
+    const currentYear = 2026;
+
+    function getDaysInMonth(month) {
+        return new Date(currentYear, parseInt(month) + 1, 0).getDate();
+    }
+
+    async function loadHabits() {
+        const res = await fetch(API);
+        habits = await res.json();
+        render();
+    }
+
+    function initTracker() {
+        const month = monthSelect.value;
+        const days = getDaysInMonth(month);
+        headRow.innerHTML = '<th class="habit-col">Habits / Days</th>';
+        for (let i = 1; i <= days; i++) headRow.innerHTML += `<th>${i}</th>`;
+        render();
+    }
+
+    async function addHabit() {
+        const name = habitName.value;
+        const target = targetTime.value;
+        if (!name) return;
+
+        const res = await fetch(API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, target, logs: {}, year: 2026 })
+        });
+
+        const newHabit = await res.json();
+        habits.push(newHabit);
+        habitName.value = "";
+        targetTime.value = "";
+        render();
+    }
+
+    async function toggle(id, day) {
+        const month = monthSelect.value;
+        const habit = habits.find(h => h._id === id);
+        const key = `${month}-${day}`;
+
+        if (!habit.logs[key]) habit.logs[key] = "✔";
+        else if (habit.logs[key] === "✔") habit.logs[key] = "✘";
+        else delete habit.logs[key];
+
+        await fetch(`${API}/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ logs: habit.logs })
+        });
+
+        render();
+    }
+
+    function render() {
+        const month = monthSelect.value;
+        const days = getDaysInMonth(month);
+        habitBody.innerHTML = "";
+
+        let total = habits.length * days;
+        let done = 0;
+
+        habits.forEach(h => {
+            let row = `<tr><td class="habit-col">${h.name}${h.target ? `<span class="target-label">Target: ${h.target}</span>` : ""}</td>`;
+            for (let d = 1; d <= days; d++) {
+                const s = h.logs[`${month}-${d}`] || "";
+                const cls = s === "✔" ? "status-done" : s === "✘" ? "status-fail" : "status-none";
+                row += `<td class="cell ${cls}" onclick="toggle('${h._id}', ${d})">${s}</td>`;
+                if (s === "✔") done++;
+            }
+            row += "</tr>";
+            habitBody.innerHTML += row;
+        });
+
+        overallProgress.innerText = total ? Math.round(done / total * 100) + "%" : "0%";
+    }
+
+    initTracker();
+    loadHabits();
+</script>
+</body>
+</html>
